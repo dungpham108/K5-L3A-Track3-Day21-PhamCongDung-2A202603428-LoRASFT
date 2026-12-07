@@ -33,12 +33,13 @@ ap.add_argument("--mask", default="last", choices=["last", "all-assistant"])
 ap.add_argument("--max-length", type=int, default=1536)
 ap.add_argument("--fp16-base", action="store_true", help="small GPU: load the frozen base in fp16 (LoRA stays fp32)")
 ap.add_argument("--sliced-logits", action="store_true", help="small GPU: lm_head only on positions that carry loss")
+ap.add_argument("--save-every", type=int, default=0, help="checkpoint every N steps; rerun the same command to resume")
 ap.add_argument("--max-rows", type=int, help="cap rows (timing test)")
 a = ap.parse_args()
 
 target = a.target if a.target == "all-linear" else a.target.split(",")
 cfg = Config(contracts=tuple(a.contracts), r=a.r, alpha=a.alpha, lr=a.lr, epochs=a.epochs, target_modules=target,
-             out=a.out + ("-smoke" if a.smoke else ""), batch_size=a.batch, max_rows=32 if a.smoke else a.max_rows, fp16_base=a.fp16_base, sliced_logits=a.sliced_logits,
+             out=a.out + ("-smoke" if a.smoke else ""), batch_size=a.batch, max_rows=32 if a.smoke else a.max_rows, fp16_base=a.fp16_base, sliced_logits=a.sliced_logits, save_every=a.save_every,
              data=a.data, mask=a.mask, model_id=a.model, max_length=a.max_length)
 banner(f"train {a.data or cfg.contracts} · r={cfg.r} α={cfg.alpha} lr={cfg.lr} epochs={cfg.epochs} → {cfg.out}")
 meta = train(cfg)

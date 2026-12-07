@@ -39,6 +39,7 @@ class Config:
     out: str = "adapters/n21-lora"
     data: str | None = None                # free track: your own dataset (JSONL / hf:…); None = LogiX pool
     mask: str = "last"                     # free track: "last" (one row per assistant turn) | "all-assistant"
+    save_every: int = 0                    # checkpoint every N optimizer steps (0 = off) → resumable after a crash
     sliced_logits: bool = False            # lm_head only on supervised positions (same loss, far less memory)
     fp16_base: bool = False                # small GPUs (e.g. 4 GB): frozen base in fp16, LoRA weights stay fp32
 
@@ -158,7 +159,9 @@ def train(cfg: Config) -> dict:
     args = TrainingArguments(
         output_dir=str(ROOT / cfg.out / "_ckpt"), per_device_train_batch_size=bs,
         gradient_accumulation_steps=accum, learning_rate=cfg.lr, num_train_epochs=cfg.epochs,
-        lr_scheduler_type="cosine", warmup_steps=cfg.warmup_steps, logging_steps=5, save_strategy="no",
+        lr_scheduler_type="cosine", warmup_steps=cfg.warmup_steps, logging_steps=5,
+        # save_every > 0: checkpoint every N steps so a crash (e.g. OOM on a 4 GB GPU) resumes exactly where it was
+        save_strategy="steps" if cfg.save_every else "no", save_steps=cfg.save_every or 500, save_total_limit=1,
         report_to=[], seed=cfg.seed, bf16=dev.precision == "bf16", fp16=dev.precision == "fp16",
         use_cpu=dev.device == "cpu", remove_unused_columns=False, dataloader_pin_memory=False,
     )
@@ -188,14 +191,23 @@ def train(cfg: Config) -> dict:
     trainer = trainer_cls(model=model, args=args, train_dataset=ds, data_collator=Collator(tok.pad_token_id),
                           callbacks=[Log()], **extra)
     t0 = time.time()
-    trainer.train()
+    ckpt_dir = ROOT / cfg.out / "_ckpt"
+    resume = cfg.save_every and any(ckpt_dir.glob("checkpoint-*"))
+    if resume:
+        print(f"resuming from the last checkpoint in {ckpt_dir}")
+    trainer.train(resume_from_checkpoint=bool(resume))
     wall = time.time() - t0
+    seg_file = ckpt_dir / "wall_segments.json"      # total wall time across resumed segments
+    segs = (json.loads(seg_file.read_text()) if seg_file.exists() else []) + [round(wall, 1)]
+    seg_file.write_text(json.dumps(segs))
+    wall = sum(segs)
 
     out = ROOT / cfg.out
     model.save_pretrained(out)
     tok.save_pretrained(out)
     meta = {"config": asdict(cfg), "device": asdict(dev), "dataset": report, "trainable_params": n_train,
-            "total_params": n_all, "steps": steps, "wall_s": round(wall, 1), "loss_log": log}
+            "total_params": n_all, "steps": steps, "wall_s": round(wall, 1), "loss_log": [{"step": h["step"], "loss": round(float(h["loss"]), 4)}
+                                                                       for h in trainer.state.log_history if "loss" in h] or log}
     (out / "train_meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"saved adapter → {out}  ({wall / 60:.1f} min)")
     return meta

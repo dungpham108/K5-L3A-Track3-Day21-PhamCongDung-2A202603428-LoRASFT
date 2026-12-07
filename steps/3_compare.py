@@ -36,6 +36,8 @@ ap.add_argument("--limit", type=int, help="first N dev tasks per contract")
 ap.add_argument("--many", action="store_true", help="also run many-shot (3 × examples): slower, longer prompts")
 ap.add_argument("--label", default="live", choices=["live", "recorded"])
 ap.add_argument("--batch", type=int, default=16)
+ap.add_argument("--phase", default="all", choices=["all", "base", "adapted"],
+                help="split the run (e.g. base on CPU while the GPU trains); 'adapted' reloads base results from results/")
 # free track
 ap.add_argument("--bench", help="free track: your benchmark (JSONL / .py / hf:…) → compare on it instead of LogiX")
 ap.add_argument("--data", help="free track: training data, for the base's few-shot examples (default data/custom/train.jsonl)")
@@ -56,11 +58,17 @@ dev = [t for t in data.load_tasks() if t["split"] == "dev"]
 pick = lambda c: [t for t in dev if t["contract"] == c][: a.limit] if a.limit else [t for t in dev if t["contract"] == c]
 
 runs = []
-base = HFBackend()
+base = HFBackend() if a.phase in ("all", "base") else None
 for mode in ["zero", "few"] + (["many"] if a.many else []):
     runs.append(("base", a.trained, mode, base))
 runs.append(("base", other, "few", base))
 results = []
+if a.phase == "adapted":       # base runs were made earlier with --phase base: same tasks, same k, checked below
+    for who, c, mode, _ in runs:
+        r = json.loads((ROOT / "results" / f"{who}-{c}-{mode}.json").read_text(encoding="utf-8"))
+        assert r["task_ids"] == sorted(t["task_id"] for t in pick(c)) and r["k"] == a.k, f"{who}-{c}-{mode}: other tasks/k"
+        results.append(r)
+    runs = []
 for who, c, mode, be in runs:
     banner(f"{who} · {c} · {mode}")
     r = evaluate.run(be, pick(c), c, mode=mode, k=a.k, temperature=a.temperature, batch_size=a.batch, label="live")
@@ -79,6 +87,8 @@ try:
 except ImportError:
     pass
 
+if a.phase == "base":
+    raise SystemExit(0)
 adapted = HFBackend(adapter=str(ROOT / a.adapter))
 for c, mode in ((a.trained, "zero"), (other, "few")):
     banner(f"adapted · {c} · {mode}")
