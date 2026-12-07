@@ -39,6 +39,7 @@ class Config:
     out: str = "adapters/n21-lora"
     data: str | None = None                # free track: your own dataset (JSONL / hf:…); None = LogiX pool
     mask: str = "last"                     # free track: "last" (one row per assistant turn) | "all-assistant"
+    fp16_base: bool = False                # small GPUs (e.g. 4 GB): frozen base in fp16, LoRA weights stay fp32
 
 
 def build_dataset(tok, cfg: Config):
@@ -124,6 +125,10 @@ def train(cfg: Config) -> dict:
     print(f"dataset: {json.dumps(report)}")
 
     load_dtype = torch.bfloat16 if dev.precision == "bf16" else torch.float32   # fp16 AMP wants fp32 masters
+    if cfg.fp16_base and dev.precision == "fp16":
+        # the base is frozen, so it needs no fp32 master copy; PEFT keeps the trainable LoRA A/B in fp32
+        # (autocast_adapter_dtype=True), which is what fp16 AMP needs. Halves weight memory on a 4 GB GPU.
+        load_dtype = torch.float16
     model = AutoModelForCausalLM.from_pretrained(cfg.model_id, dtype=load_dtype)
     model.config.use_cache = False
     lcfg = LoraConfig(r=cfg.r, lora_alpha=cfg.alpha, lora_dropout=cfg.dropout,

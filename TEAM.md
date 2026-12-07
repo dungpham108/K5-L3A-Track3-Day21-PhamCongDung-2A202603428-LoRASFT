@@ -1,27 +1,15 @@
 # LAB 21 · Nhóm
 
-Tên nhóm: [điền] · Lớp: [L3A / L3B] · Repo: [điền tên repo theo SUBMISSION.md]
+Tên nhóm: PhamCongDung (cá nhân) · Lớp: L3A · Repo: K5-L3A-Track3-Day21-PhamCongDung-2A202603428-LoRASFT
 
 | STT | Họ và tên | MSSV | Vai trò | Đã nộp link LMS |
 |---|---|---|---|---|
-| 1 | [điền] (trưởng nhóm) | [điền] | [điền] | [có / chưa] |
-| 2 | [điền] | [điền] | [điền] | [có / chưa] |
-| 3 | [điền] | [điền] | [điền] | [có / chưa] |
-
-Nhóm 1 người chỉ cần điền dòng 1. Xoá các dòng không dùng.
+| 1 | Phạm Công Dũng (trưởng nhóm) | 2A202603428 | Làm toàn bộ CP1–CP4 | có |
 
 # Cá nhân
 
-Mỗi thành viên có một mục, đặt tên theo mẫu `## HoVaTen-MSSV` (không dấu).
+## PhamCongDung-2A202603428
 
-## NguyenVanA-2201234
-
-- Checkpoint đã làm: [CP1 / CP2 / CP3 / CP4]
-- Đã làm gì: [viết 2–3 câu]
-- Đóng góp: [số]%
-
-## HoVaTen-MSSV
-
-- Checkpoint đã làm: [điền]
-- Đã làm gì: [viết 2–3 câu]
-- Đóng góp: [số]%
+- Checkpoint đã làm: CP1 / CP2 / CP3 / CP4
+- Đã làm gì: Chạy mask audit và viết nhận xét về phần tính loss; train LoRA (r=16, α=32, all-linear, lr 2e-4, 1 epoch) trên GPU GTX 1650 4GB của máy cá nhân (phải chuyển sang fp32 vì fp16 chậm hơn trên card này). So sánh base (prompt tốt nhất) với adapted trên cùng dev task IDs, đo regression SQL, export GGUF và chạy lại dev slice trên llama-server.
+- Đóng góp: 100%

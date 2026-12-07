@@ -62,7 +62,20 @@ def fetch_converter(dest: Path | None = None) -> Path:
 
 
 def fetch_binaries() -> dict:
-    """Linux/Colab: download the prebuilt CPU build of the pinned tag (no compile)."""
+    """Linux/Colab: download the prebuilt CPU build of the pinned tag (no compile). Windows: the win-cpu zip."""
+    if platform.system() == "Windows":
+        import zipfile
+        dest = ROOT / ".llama-bin"
+        if not list(dest.rglob("llama-server.exe")):
+            dest.mkdir(exist_ok=True)
+            url = (f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/"
+                   f"llama-{LLAMA_TAG}-bin-win-cpu-x64.zip")
+            z = dest / "llama.zip"
+            print(f"downloading {url}")
+            urllib.request.urlretrieve(url, z)
+            zipfile.ZipFile(z).extractall(dest)
+        exe = {p.stem: str(p) for p in dest.rglob("llama-*.exe")}
+        return {"quantize": exe.get("llama-quantize"), "server": exe.get("llama-server")}
     if platform.system() != "Linux":
         raise RuntimeError("on macOS: `brew install llama.cpp` (ships llama-quantize and llama-server)")
     dest = ROOT / ".llama-bin"

@@ -26,6 +26,8 @@ def pick() -> Device:
         return Device("cpu", "fp32", "forced by N21_DEVICE=cpu")
     if torch.cuda.is_available():
         major, _ = torch.cuda.get_device_capability()
+        if os.environ.get("N21_PRECISION") == "fp32":   # e.g. GTX 16xx laptops where fp16 matmul is slower than fp32
+            return Device("cuda", "fp32", f"{torch.cuda.get_device_name()}: fp32 forced by N21_PRECISION=fp32")
         name = torch.cuda.get_device_name()
         if major >= 8:
             return Device("cuda", "bf16", f"{name}: Ampere+ → bf16")
