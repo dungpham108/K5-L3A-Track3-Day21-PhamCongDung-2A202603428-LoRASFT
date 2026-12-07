@@ -39,6 +39,7 @@ class Config:
     out: str = "adapters/n21-lora"
     data: str | None = None                # free track: your own dataset (JSONL / hf:…); None = LogiX pool
     mask: str = "last"                     # free track: "last" (one row per assistant turn) | "all-assistant"
+    sliced_logits: bool = False            # lm_head only on supervised positions (same loss, far less memory)
     fp16_base: bool = False                # small GPUs (e.g. 4 GB): frozen base in fp16, LoRA weights stay fp32
 
 
@@ -161,8 +162,31 @@ def train(cfg: Config) -> dict:
         report_to=[], seed=cfg.seed, bf16=dev.precision == "bf16", fp16=dev.precision == "fp16",
         use_cpu=dev.device == "cpu", remove_unused_columns=False, dataloader_pin_memory=False,
     )
-    trainer = Trainer(model=model, args=args, train_dataset=ds, data_collator=Collator(tok.pad_token_id),
-                      callbacks=[Log()])
+    class SupervisedOnlyLogits(Trainer):
+        """Same loss as the default (token-mean CE over labels != -100, normalised by the supervised-token count
+        of the whole accumulated batch), but the 152k-vocab lm_head only runs on the positions that carry loss
+        (~3% of a row). On a 4 GB GPU the full (L × 152k) fp32 logits + their grad spilled into shared memory."""
+
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+            import torch.nn.functional as F
+            labels = inputs.pop("labels")
+            shift = labels[:, 1:]                                  # the target of position t is labels[t + 1]
+            pos = (shift != IGNORE).any(0).nonzero().squeeze(-1)   # positions that predict a supervised token
+            out = model(**inputs, logits_to_keep=pos, use_cache=False)
+            logits = out.logits.float()
+            tgt = shift[:, pos]
+            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), tgt.reshape(-1),
+                                   ignore_index=IGNORE, reduction="sum")
+            n = num_items_in_batch if num_items_in_batch is not None else (tgt != IGNORE).sum()
+            loss = loss / n
+            return (loss, out) if return_outputs else loss
+
+    # compute_loss_func is only set so the Trainer counts num_items_in_batch and knows the loss is GA-normalised;
+    # the override above computes the loss itself.
+    trainer_cls = SupervisedOnlyLogits if cfg.sliced_logits else Trainer
+    extra = {"compute_loss_func": lambda *a, **k: None} if cfg.sliced_logits else {}
+    trainer = trainer_cls(model=model, args=args, train_dataset=ds, data_collator=Collator(tok.pad_token_id),
+                          callbacks=[Log()], **extra)
     t0 = time.time()
     trainer.train()
     wall = time.time() - t0
