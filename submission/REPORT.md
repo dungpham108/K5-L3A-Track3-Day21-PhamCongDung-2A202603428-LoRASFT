@@ -3,7 +3,7 @@
 Nhóm: Phạm Công Dũng (cá nhân) · Máy: laptop Windows, GPU NVIDIA GTX 1650 4GB (train) + CPU i5-10300H (đánh giá) · Adapter: live do nhóm train
 Đường: LogiX · Model: Qwen/Qwen3-0.6B
 Repo: K5-L3A-Track3-Day21-PhamCongDung-2A202603428-LoRASFT · Thành viên và đóng góp: xem `TEAM.md`
-Link adapter / GGUF: chưa upload (adapter `adapters/n21-lora`, GGUF `out/n21-*.gguf` đang ở máy local; link HF/Drive sẽ được bổ sung vào dòng này) · Công cụ AI đã dùng: Claude Code (cài môi trường, chạy script, sửa lỗi chạy trên Windows/GPU 4GB; mọi số liệu lấy từ `results/`)
+Link adapter / GGUF: adapter https://huggingface.co/dungpham108/n21-lora-qwen3-0.6b-logix · GGUF (f16, Q8_0, Q4_K_M) https://huggingface.co/dungpham108/n21-qwen3-0.6b-logix-GGUF · Công cụ AI đã dùng: Claude Code (cài môi trường, chạy script, sửa lỗi chạy trên Windows/GPU 4GB; mọi số liệu lấy từ `results/`)
 
 ## 1 · Mask audit
 Ở mode `decision` chỉ 37/1194 token (3.1%) mang loss: đúng khối `<tool_call>…</tool_call><|im_end|>` của quyết định cuối (row A-0002, decision 3/4). System prompt, câu user, các tool_call trước và mọi `<tool_response>` đều bị loại, vì tool result là lời của thế giới (SQLite) chứ không phải của model; train lên nó dạy model tự bịa observation. Mode `everything` tính loss trên 1194/1194 token, tín hiệu quyết định thật bị pha loãng còn ~3%. Prompt lúc inference là prefix của text train (True); render cả trajectory một lần chỉ đúng 1/4 lượt, nên phải tách mỗi quyết định thành một dòng.
